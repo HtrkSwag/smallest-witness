@@ -1,0 +1,181 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smallest Witness · SQLite lab</title>
+<style>
+:root{--ink:#172e31;--paper:#f8f7f1;--line:#ccd4ce;--muted:#506464;--good:#036959;--bad:#ac3a1e;--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:32px 4vw 48px}
+header,.spread,.actions,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.spread{justify-content:space-between}
+header{border-bottom:2px solid;padding-bottom:18px}
+h1,h2,h3,p{margin:0}
+h1{font:normal clamp(33px,5vw,55px)/1.1 Georgia,serif;letter-spacing:-.04em}
+h2{max-width:850px;font:normal clamp(25px,3.7vw,37px)/1.16 Georgia,serif;letter-spacing:-.02em;margin-top:10px}
+h3{font-size:17px}
+small,.quiet,footer{font-size:14px;color:var(--muted)}
+.eyebrow{font:600 12px/1.5 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--good)}
+button,select{border:1px solid #9fafaa;color:inherit;background:white;border-radius:5px;padding:9px 12px;min-height:42px;font:inherit;max-width:100%;cursor:pointer}
+button:hover:not(:disabled),select:hover{background:#e1eee8;border-color:var(--good)}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #0070be;outline-offset:3px}
+select{font-weight:600;min-width:0}
+.actions{gap:7px;max-width:100%}
+.case{max-width:100%;display:grid;gap:5px}
+.intro{margin:24px 0 20px}
+.grid{display:grid;grid-template-columns:minmax(240px, .8fr) minmax(0,1.8fr);gap:18px;align-items:start}
+.card,.compare{border:1px solid var(--line);background:#fff;border-radius:8px;overflow:hidden}
+.card,.compare article,.pad{padding:18px}
+.compare article+article{border-top:1px solid var(--line)}
+.compare article:first-child{border-left:4px solid var(--bad)}
+.compare article:last-child{border-left:4px solid var(--good)}
+.compare article:first-child h3{color:var(--bad)}
+.compare article:last-child h3{color:var(--good)}
+pre,code,.chip{font:14px/1.55 var(--mono)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 14px;padding:11px 14px;background:#eff3f1;border-radius:4px}
+.chip{font-weight:bold;padding:6px 11px;border-radius:4px;background:#e1f1eb;color:var(--good)}
+.chip.fail{background:#ffeadf;color:var(--bad)}
+.line{gap:10px;align-items:baseline}
+.line small{flex-shrink:0}
+.line code{overflow-wrap:anywhere;font-weight:bold}
+#rows{margin:14px 0;border-block:1px solid var(--line)}
+.row{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:8px;padding:5px 0;font:14px var(--mono)}
+.row+.row{border-top:1px solid #e4e8e4}
+.row button{padding:4px 8px;font-size:13px;min-height:34px}
+.row b{overflow-wrap:anywhere}
+#add{margin:9px 0 16px}
+#add button{font:14px var(--mono)}
+#reset{background:var(--ink);color:white;border-color:var(--ink)}
+#reset:hover{background:var(--good)}
+.note{margin:16px 0 0;max-width:75ch}
+.evidence{border-top:2px solid var(--ink);margin:28px 0 14px;padding-top:15px}
+.evidence h3{font:normal 25px Georgia,serif}
+#sizes{display:grid;gap:7px;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));margin:14px 0}
+#sizes button{text-align:left;display:grid;gap:3px}
+#sizes button[aria-pressed=true]{border-color:var(--good);box-shadow:inset 0 0 0 1px var(--good);background:#e6f1eb}
+#sizes strong{font:600 14px/1.5 var(--mono)}
+#sizes span{font-size:13px;color:var(--muted)}
+#sizes .bad{color:var(--bad)}
+footer{border-top:1px solid var(--line);padding-top:16px;margin-top:25px}
+[hidden]{display:none!important}
+@media(max-width:710px){main{padding:20px 16px 35px}.grid{grid-template-columns:minmax(0,1fr)}.case{width:100%}.compare article,.card{padding:14px}.intro{margin:19px 0}.note{font-size:15px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><div class="eyebrow">SQLite / offline lab</div><h1>Smallest Witness</h1></div>
+<label class="case"><span class="eyebrow">Choose a case</span><select id="cases"></select></label>
+</header>
+<p id="missing" class="pad">Open this page with the generated report.js in the same folder and JavaScript enabled.</p>
+<div id="lab" hidden>
+<section class="intro"><div class="spread"><span id="count" class="eyebrow"></span><strong role="status" class="chip" id="status"></strong></div><h2 id="question"></h2></section>
+<div class="grid">
+<section class="card">
+<div class="spread"><h3>Input <code>t(id, x)</code></h3><small id="n"></small></div>
+<div id="rows"></div>
+<small>Append a value to column x</small>
+<div class="actions" id="add"></div>
+<div class="actions"><button type="button" id="undo">Undo</button><button type="button" id="reset">Restore witness</button></div>
+<p class="quiet note">Remove a row to test its effect. The remaining rows keep their order and get fresh IDs starting at 1.</p>
+</section>
+<section>
+<div class="compare">
+<article><h3>Original query</h3><pre id="sql"></pre><div class="line"><small>Result</small><code id="got"></code></div></article>
+<article><h3>Repaired query</h3><pre id="fix"></pre><div class="line"><small>Expected</small><code id="want"></code></div></article>
+</div>
+<p id="why" class="note"></p>
+</section>
+</div>
+<section class="evidence">
+<h3>Could fewer rows expose it?</h3><p class="note" id="evidence"></p>
+<div id="sizes" aria-label="Select an input size"></div>
+<div class="spread"><small id="index"></small><div class="actions"><button id="prev">Previous input</button><button id="next">Next input</button></div></div>
+<p class="quiet note">Choose a size to inspect its first failing input, or the first passing input if all pass. Step through the other inputs at that size to compare them.</p>
+</section>
+<footer>Offline replay of the recorded SQL results in <code>report.js</code>. Each bracketed group is one result row. A matching example alone cannot establish correctness beyond the tested domain. MCP receipt verification is separate and checks retrieval integrity. It does not certify SQL behavior.</footer>
+</div>
+</main>
+<script src="report.js"></script>
+<script>
+'use strict';
+(() => {
+  const cases = window.REPORT;
+  if (!Array.isArray(cases) || !cases.length) return;
+  const el = id => document.getElementById(id);
+  const put = (id,s) => { el(id).textContent = s; };
+  const key = xs => JSON.stringify(xs);
+  const scalar = x => x === null ? 'NULL' : JSON.stringify(x);
+  const show = rs => rs.length ? rs.map(r => '['+r.map(scalar).join(', ')+']').join('  ') : 'No rows';
+  const wrong = r => key(r.got) !== key(r.want);
+  const button = (label,act) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = label; b.onclick = act; return b;
+  };
+  const appendText = (target, tag, text) => {
+    const node = document.createElement(tag); node.textContent = text; target.append(node); return node;
+  };
+  const plural = n => n === 1 ? '1 row' : n+' rows';
+  let c, byValue, bySize, current, history;
+  function move(xs,remember=true) {
+    const record = byValue.get(key(xs));
+    if (!record) return;
+    if (remember && current && current !== record) history.push(current);
+    current = record;
+    const n = xs.length, group = bySize[n], i = group.indexOf(current);
+    put('n',plural(n)); put('got',show(record.got)); put('want',show(record.want));
+    put('status',(wrong(record) ? 'Mismatch' : 'Match')+' · '+plural(n));
+    el('status').classList.toggle('fail',wrong(record));
+    el('rows').replaceChildren();
+    if (!n) appendText(el('rows'),'p','Empty table').className = 'quiet pad';
+    xs.forEach((value,j) => {
+      const row = document.createElement('div'); row.className='row';
+      appendText(row,'small','id '+(j+1)); appendText(row,'b',scalar(value));
+      const remove = button('Remove',() => {
+        move(xs.filter((_,i)=>i!==j));
+        (el('rows').querySelectorAll('button')[Math.min(j,n-2)] || el('undo')).focus();
+      });
+      remove.setAttribute('aria-label','Remove row '+(j+1)+' with value '+scalar(value));
+      row.append(remove); el('rows').append(row);
+    });
+    [...el('add').children].forEach((b,j)=>{ b.disabled = n >= c.bound || !byValue.has(key([...xs,c.domain[j]])); });
+    el('undo').disabled = !history.length;
+    el('prev').disabled = el('next').disabled = group.length === 1;
+    put('index','Input '+(i+1)+' of '+group.length+' at size '+n);
+    [...el('sizes').children].forEach((b,k)=>b.setAttribute('aria-pressed',String(k===n)));
+    const step = delta => move(group[(i+delta+group.length)%group.length].rows);
+    el('next').onclick=()=>step(1); el('prev').onclick=()=>step(-1);
+  }
+  function select(index) {
+    c=cases[index]; current=null; history=[];
+    byValue=new Map(c.variations.map(r=>[key(r.rows),r]));
+    bySize=c.counts.map((_,n)=>c.variations.filter(r=>r.rows.length===n));
+    put('count','Case '+(index+1)+' / '+cases.length);
+    for(const field of ['question','sql','fix','why']) put(field,c[field]);
+    const n=c.witness.rows.length, fewer=c.counts.slice(0,n).reduce((s,v)=>s+v.tested,0);
+    const total=c.counts.reduce((s,v)=>s+v.tested,0);
+    put('evidence','The first failure occurs at '+plural(n)+'. '+(fewer ? 'All '+fewer+' smaller '+(fewer===1?'input matched. ':'inputs matched. ') : '')+
+      'The search tested '+total+' ordered inputs over {' + c.domain.map(scalar).join(', ') + '} up to '+plural(c.bound)+'.');
+    el('add').replaceChildren(...c.domain.map(x=>button('+ '+scalar(x),()=>move([...current.rows,x]))));
+    el('sizes').replaceChildren(...c.counts.map(({tested,wrong:fail},k)=>{
+      const group=bySize[k];
+      const b=button('',()=>move((group.find(wrong)||group[0]).rows));
+      appendText(b,'strong',plural(k));
+      appendText(b,'span',fail+' / '+tested+' failed').className=fail?'bad':'';
+      return b;
+    }));
+    move(c.witness.rows,false);
+  }
+  el('undo').onclick=()=>{if(history.length) move(history.pop().rows,false);};
+  el('reset').onclick=()=>move(c.witness.rows);
+  cases.forEach((r,i)=>el('cases').add(new Option((i+1)+'. '+r.title,String(i))));
+  el('cases').onchange=e=>select(Number(e.target.value));
+  select(0); el('missing').hidden=true; el('lab').hidden=false;
+})();
+</script>
+</body>
+</html>
