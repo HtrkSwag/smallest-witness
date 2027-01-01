@@ -78,7 +78,7 @@ async function withMCP(config, fn) {
 }
 
 async function main() {
-  const cases = solve();
+  const cases = await solve();
   const js = 'window.REPORT = '+JSON.stringify(cases)+';\n';
   const assets = ['skills.v5','policy.json','pin.json'];
   if (build) publish(cases);

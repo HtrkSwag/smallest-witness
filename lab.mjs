@@ -2,7 +2,8 @@
 // Every row has a generated id (one-based input position) and one integer x.
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
-import { DatabaseSync } from 'node:sqlite';
+import { isBuiltin } from 'node:module';
+import initSqlJs from 'sql.js';
 
 const specs = [
   {
@@ -76,25 +77,17 @@ function* inputs(domain, n) {
     for (const x of domain) yield [...prefix, x];
 }
 
-function trial(db, spec, bound) {
+function trial(query, spec, bound) {
   const {oracle, min, domain, ...info} = spec;
-  const reset = db.prepare('DELETE FROM t');
-  const insert = db.prepare('INSERT INTO t VALUES (?, ?)');
-  const run = sql => {
-    const stmt = db.prepare(sql);
-    stmt.setReturnArrays(true);
-    return () => stmt.all();
-  };
-  const flawed = run(spec.sql), corrected = run(spec.fix);
   const counts = [], variations = [];
   let witness;
   for (let size=0; size<=bound; size++) {
     let tested = 0, wrong = 0;
     for (const rows of inputs(domain, size)) {
-      reset.run();
-      rows.forEach((x,i) => insert.run(i+1,x));
-      const got = flawed(), want = oracle(rows);
-      assert.deepEqual(corrected(), want, spec.id+' repair failed at '+JSON.stringify(rows));
+      query('DELETE FROM t');
+      rows.forEach((x,i) => query('INSERT INTO t VALUES (?, ?)', [i+1,x]));
+      const got = query(spec.sql), want = oracle(rows);
+      assert.deepEqual(query(spec.fix), want, spec.id+' repair failed at '+JSON.stringify(rows));
       const sample = {rows,got,want};
       variations.push(sample);
       tested++;
@@ -111,12 +104,33 @@ function trial(db, spec, bound) {
   return {...info,domain,bound,witness,counts,variations};
 }
 
-export function solve() {
-  const db = new DatabaseSync(':memory:');
+function suite(query) {
+  query('CREATE TABLE t(id INTEGER PRIMARY KEY, x INTEGER) STRICT');
+  return specs.map(spec => trial(query,spec,4));
+}
+
+export async function solve() {
+  // The same pinned SQLite build works on the Node 20 host used by Knolo.
+  const SQL = await initSqlJs();
+  const wasm = new SQL.Database();
+  let results;
   try {
-    db.exec('CREATE TABLE t(id INTEGER PRIMARY KEY, x INTEGER) STRICT');
-    return specs.map(spec => trial(db,spec,4));
-  } finally { db.close(); }
+    results = suite((sql, args = []) => wasm.exec(sql, args)[0]?.values ?? []);
+  } finally { wasm.close(); }
+  console.log('PASS SQLite (Wasm)');
+
+  if (isBuiltin('node:sqlite')) {
+    const { DatabaseSync } = await import('node:sqlite');
+    const db = new DatabaseSync(':memory:');
+    try {
+      // Each SELECT here returns one column. Earlier Node 22 lacks setReturnArrays.
+      const native = suite((sql, args = []) =>
+        db.prepare(sql).all(...args).map(row => Object.values(row)));
+      assert.deepEqual(native, results, 'Native and Wasm SQLite disagree');
+      console.log('PASS SQLite (native) matches Wasm on every input');
+    } finally { db.close(); }
+  }
+  return results;
 }
 
 export function card(c) {

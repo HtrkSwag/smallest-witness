@@ -17,14 +17,16 @@ Delete any row and the disagreement vanishes. Are there *other* shorter inputs t
 
 Open `index.html` beside `report.js` after downloading the repository. Select **The interrupted alarm**. Remove the middle row, then undo. The page reads precomputed results for every selectable input and works offline. No database, build or server is needed for the viewer.
 
-To reproduce the results with SQLite and the published Knolo tools, use Node 24.16 or newer. Tested on Windows with Node 24.24.0.
+To reproduce the results with SQLite and the published Knolo tools, use Node 20 or newer. Tested on Windows with Node 20.20.2, 22.14.0 and 24.24.0.
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
 npm test
 ```
 
-The install needs access to npm or a populated cache. The test runs offline. It uses Node's built-in SQLite and an isolated temporary directory, and never runs SQL retrieved from a pack. Queries and reference functions live in [lab.mjs](lab.mjs).
+The install needs access to npm or a populated cache. The test runs offline in an isolated temporary directory. It never runs SQL retrieved from a pack. Queries and reference functions live in [lab.mjs](lab.mjs).
+
+Every host runs all 847 inputs using the same WebAssembly build of SQLite via `sql.js`. If Node exposes `node:sqlite`, the test repeats the suite on the native engine and compares every result, including row order and NULLs. Node 20 runs the WebAssembly suite and the complete MCP and receipt checks. Neither path requires a database server.
 
 ## Seven executable cards
 
